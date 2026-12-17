@@ -6,21 +6,27 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - run: npm ci || npm install
+      - run: npx cap sync ios
       - run: |
-          mkdir -p www && cp -r app.js icons index.html styles-extra.css styles-yosemite.css styles.css www/
-          npm init -y && npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6
-          npx cap init cropnwork com.alexandertsert.cropnwork --web-dir www
-          npx cap add ios
-          sed -i '' "s/platform :ios, '13.0'/platform :ios, '17.5'/g" ios/App/Podfile
-          npx cap sync ios
-          sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 17.5;/g' ios/App/App.xcodeproj/project.pbxproj
-          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
-          mkdir -p Payload && cp -r build/Build/Products/Release-iphoneos/App.app Payload/ && zip -r cropnwork.ipa Payload
+          xcodebuild -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+      - run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r cropnwork.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: cropnwork-ipa
