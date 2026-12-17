@@ -18,8 +18,8 @@ jobs:
           npx cap add ios
           sed -i '' "s/platform :ios, '13.0'/platform :ios, '17.5'/g" ios/App/Podfile
           npx cap sync ios
-          plutil -replace IPHONEOS_DEPLOYMENT_TARGET -string "17.5" ios/App/App.xcodeproj/project.pbxproj
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+          sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 17.5;/g' ios/App/App.xcodeproj/project.pbxproj
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
           mkdir -p Payload && cp -r build/Build/Products/Release-iphoneos/App.app Payload/ && zip -r cropnwork.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
