@@ -1,0 +1,6 @@
+node_modules/
+build/
+Payload/
+www/
+*.ipa
+.DS_Store
