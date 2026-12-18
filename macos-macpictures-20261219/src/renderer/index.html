@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhotoBatch — пакетная обработка фото</title>
+<style>
+  :root{
+    --bg:#1e1f22; --win:#2b2c30; --panel:#323338; --panel2:#3a3b41;
+    --line:#45464d; --text:#eceef2; --muted:#9a9ca6; --accent:#0a84ff;
+    --accent2:#3ea6ff; --danger:#ff453a; --ok:#30d158;
+    --sidebar:#26272b; --canvas:#17181b; --shadow:0 24px 60px rgba(0,0,0,.55);
+  }
+  body.light{
+    --bg:#dfe3ea; --win:#f4f5f7; --panel:#ffffff; --panel2:#eef0f4;
+    --line:#d5d9e0; --text:#1c1d21; --muted:#6b6f7a; --accent:#007aff;
+    --accent2:#0a84ff; --danger:#ff3b30; --ok:#28a745;
+    --sidebar:#e9ecf1; --canvas:#c9ced8; --shadow:0 24px 60px rgba(30,40,60,.28);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+    background:var(--bg); color:var(--text); overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+    -webkit-font-smoothing:antialiased;
+  }
+  .desktop{
+    width:100%; height:100%; padding:0;
+    background:
+      radial-gradient(1200px 700px at 15% 0%, rgba(10,132,255,.18), transparent 60%),
+      radial-gradient(900px 600px at 100% 100%, rgba(255,159,10,.12), transparent 60%),
+      var(--bg);
+    display:flex;
+  }
+  .window{
+    flex:1; min-width:0; display:flex; flex-direction:column;
+    background:var(--win); border-radius:0; overflow:hidden;
+    box-shadow:none; border:none;
+  }
+  /* Title bar */
+  .titlebar{
+    height:76px; flex:0 0 76px; display:flex; align-items:flex-end; gap:12px;
+    padding:28px 14px 12px; background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border-bottom:1px solid var(--line); user-select:none;
+    -webkit-app-region:drag; position:relative;
+  }
+  .titlebar button{-webkit-app-region:no-drag}
+  .lights{display:flex; gap:8px; align-items:center}
+  .lights .light{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.18)}
+  .l-red{background:#ff5f57}.l-yel{background:#febc2e}.l-grn{background:#28c840}
+  .title{font-size:13px;font-weight:600;letter-spacing:.2px;flex:0 0 auto;text-align:left;margin-right:auto;padding-left:2px}
+  .title small{font-weight:400;color:var(--muted);margin-left:8px}
+  .tb-btn{
+    height:26px; padding:0 10px; border-radius:6px; border:1px solid var(--line);
+    background:var(--panel); color:var(--text); font-size:12px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .tb-btn:hover{background:var(--panel2)}
+  .tb-btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .tb-btn.primary:hover{background:var(--accent2)}
+  .tb-btn:disabled{opacity:.45; cursor:default}
+
+  .body{flex:1; min-height:0; display:flex}
+
+  /* Sidebar */
+  .sidebar{
+    width:212px; flex:0 0 212px; background:var(--sidebar);
+    border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0;
+  }
+  .side-head{padding:10px 12px 8px; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
+  .side-head b{color:var(--text); font-size:11px}
+  .thumbs{flex:1; overflow:auto; padding:0 8px 8px; display:flex; flex-direction:column; gap:6px}
+  .thumb{
+    display:flex; gap:8px; align-items:center; padding:6px; border-radius:8px;
+    cursor:pointer; border:1px solid transparent; background:transparent;
+  }
+  .thumb:hover{background:var(--panel2)}
+  .thumb.active{background:rgba(10,132,255,.18); border-color:rgba(10,132,255,.55)}
+  .thumb img{width:44px;height:44px;object-fit:cover;border-radius:5px;background:#000;flex:0 0 44px}
+  .thumb .meta{min-width:0; flex:1}
+  .thumb .nm{font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .thumb .st{font-size:10px; color:var(--muted); margin-top:2px}
+  .thumb .st.edited{color:var(--accent2)}
+  .side-foot{padding:8px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:6px}
+  .side-btn{
+    width:100%; height:30px; border-radius:7px; border:1px solid var(--line);
+    background:var(--panel); color:var(--text); font-size:12px; cursor:pointer;
+  }
+  .side-btn:hover{background:var(--panel2)}
+  .side-btn.danger{color:var(--danger)}
+  .folder-name{font-size:10.5px; color:var(--muted); padding:0 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+
+  /* Stage */
+  .stage{flex:1; min-width:0; display:flex; flex-direction:column; background:var(--canvas); position:relative}
+  .stage-bar{
+    height:38px; flex:0 0 38px; display:flex; align-items:center; gap:8px; padding:0 12px;
+    background:var(--panel); border-bottom:1px solid var(--line); font-size:12px; color:var(--muted);
+  }
+  .stage-bar .spacer{flex:1}
+  .chip{font-size:11px; padding:2px 8px; border-radius:20px; background:var(--panel2); color:var(--muted); border:1px solid var(--line)}
+  .chip.on{color:var(--accent2); border-color:rgba(10,132,255,.5)}
+  .zoom-ctl{display:inline-flex; align-items:center; gap:4px; margin-left:4px}
+  .zoom-ctl button{width:22px; height:22px; border-radius:5px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:13px; line-height:1; cursor:pointer; padding:0}
+  .zoom-ctl button:hover{border-color:var(--accent)}
+  .zoom-ctl span{font-size:11px; min-width:38px; text-align:center; color:var(--muted); font-variant-numeric:tabular-nums}
+  .hist-bar{position:absolute; left:212px; bottom:12px; display:flex; align-items:center; gap:4px; z-index:5}
+  .hist-btn{width:28px; height:26px; padding:0; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; display:inline-flex; align-items:center; justify-content:center}
+  .hist-btn svg{width:15px; height:15px; display:block}
+  .hist-btn:hover:not(:disabled){border-color:var(--accent); background:var(--panel2)}
+  .hist-btn:disabled{opacity:.35; cursor:default}
+  .viewport{flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:18px; position:relative; overflow:hidden}
+  .viewport canvas{max-width:100%; max-height:100%; border-radius:4px; box-shadow:0 10px 30px rgba(0,0,0,.45); background:#000; cursor:grab}
+  .viewport canvas.checker{background-color:#fff; background-image:linear-gradient(45deg,#d9d9d9 25%,transparent 25%),linear-gradient(-45deg,#d9d9d9 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#d9d9d9 75%),linear-gradient(-45deg,transparent 75%,#d9d9d9 75%); background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0}
+  .viewport canvas.dragging{cursor:grabbing}
+  .empty{
+    text-align:center; color:var(--muted); max-width:420px; padding:30px;
+    border:2px dashed var(--line); border-radius:14px; background:rgba(255,255,255,.02);
+  }
+  .empty h2{font-size:17px; color:var(--text); margin:0 0 8px}
+  .empty p{font-size:12.5px; line-height:1.5; margin:0 0 14px}
+  .empty .tb-btn{height:32px; padding:0 14px; font-size:12.5px}
+  .drop-hint{position:absolute; inset:10px; border:2px dashed var(--accent); border-radius:12px; display:none; align-items:center; justify-content:center; background:rgba(10,132,255,.12); color:#fff; font-size:14px; pointer-events:none}
+  .stage.dragover .drop-hint{display:flex}
+
+  /* Inspector */
+  .inspector{
+    width:286px; flex:0 0 286px; background:var(--panel); border-left:1px solid var(--line);
+    overflow:auto; padding:12px 14px 20px;
+  }
+  .sec{margin-bottom:16px}
+  .sec h3{font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 8px; display:flex; justify-content:space-between; align-items:center}
+  .sec h3 button{background:none;border:none;color:var(--accent2);font-size:11px;cursor:pointer;padding:0}
+  .row{display:flex; align-items:center; gap:8px; margin-bottom:8px}
+  .row label{font-size:11.5px; width:82px; flex:0 0 82px; color:var(--text)}
+  .row input[type=range]{flex:1; min-width:0; accent-color:var(--accent); height:18px}
+  .row .val{font-size:11px; width:38px; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums}
+  .seg{display:flex; gap:4px; flex-wrap:wrap}
+  .seg button{
+    flex:1 1 44px; min-width:58px; height:26px; border-radius:6px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); font-size:10.5px; cursor:pointer; padding:0 4px;
+    white-space:nowrap;
+  }
+  .seg button.on{background:var(--accent); border-color:var(--accent); color:#fff}
+  .grid9{display:grid; grid-template-columns:repeat(3,1fr); gap:4px; width:96px; margin:0 auto 8px}
+  .grid9 button{height:26px; border-radius:5px; border:1px solid var(--line); background:var(--panel2); cursor:pointer; position:relative}
+  .grid9 button.on{background:var(--accent); border-color:var(--accent)}
+  .grid9 button.on::after{content:""; position:absolute; inset:9px; border-radius:50%; background:#fff}
+  .wm-text{width:100%; height:30px; border-radius:7px; border:1px solid var(--line); background:var(--panel2); color:var(--text); padding:0 9px; font-size:12px; margin-bottom:8px}
+  .wm-text:focus{outline:2px solid rgba(10,132,255,.5); outline-offset:1px}
+  .wm-img-row{display:flex; gap:6px; margin-bottom:6px}
+  .wm-img-btn{flex:1; height:30px; border-radius:7px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:11.5px; cursor:pointer}
+  .wm-img-btn:hover{border-color:var(--accent)}
+  .wm-img-clear{width:30px; height:30px; border-radius:7px; border:1px solid var(--line); background:var(--panel2); color:var(--danger); font-size:12px; cursor:pointer}
+  .wm-img-name{font-size:10.5px; color:var(--muted); margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .hint{font-size:10.5px; color:var(--muted); line-height:1.45; margin:6px 0 0}
+  .divider{height:1px; background:var(--line); margin:14px 0}
+  .apply-all{
+    width:100%; height:32px; border-radius:8px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); font-size:12px; cursor:pointer; margin-top:4px;
+  }
+  .apply-all:hover{border-color:var(--accent)}
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
+    background:rgba(20,20,24,.92); color:#fff; padding:9px 16px; border-radius:9px;
+    font-size:12.5px; opacity:0; pointer-events:none; transition:.25s; z-index:50;
+    border:1px solid rgba(255,255,255,.12);
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(0,0,0,.45); display:none;
+    align-items:center; justify-content:center; z-index:60;
+  }
+  .modal-backdrop.show{display:flex}
+  .modal{
+    width:320px; max-width:calc(100vw - 32px); background:var(--win); color:var(--text);
+    border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow);
+    padding:20px 20px 16px;
+  }
+  .modal h2{margin:0 0 14px; font-size:15px; font-weight:600}
+  .modal-row{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line); font-size:12.5px}
+  .modal-row:last-of-type{border-bottom:none}
+  .modal-row span:first-child{color:var(--muted)}
+  .modal-close{
+    margin-top:14px; width:100%; height:30px; border-radius:8px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); font-size:12px; cursor:pointer;
+  }
+  .modal-close:hover{border-color:var(--accent)}
+  .tabs{display:flex; gap:4px; margin:-2px 0 12px; background:var(--panel2); padding:3px; border-radius:8px; border:1px solid var(--line)}
+  .tabs button{flex:1; height:26px; border-radius:6px; border:none; background:transparent; color:var(--muted); font-size:11.5px; cursor:pointer}
+  .tabs button.on{background:var(--panel); color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.15)}
+  .bg-btn{width:100%; height:30px; border-radius:7px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:12px; cursor:pointer; margin-bottom:8px}
+  .bg-btn:hover{border-color:var(--accent)}
+  .bg-btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .color-row{display:flex; gap:6px; align-items:center; margin-bottom:8px}
+  .color-row input[type=color]{width:34px; height:30px; padding:0; border:1px solid var(--line); border-radius:7px; background:var(--panel2); cursor:pointer}
+  .color-row .bg-btn{margin-bottom:0; flex:1}
+  @media (max-width:900px){
+    .sidebar{width:150px; flex-basis:150px}
+    .inspector{width:230px; flex-basis:230px}
+    .hist-bar{left:150px}
+  }
+</style>
+</head>
+<body>
+<div class="desktop">
+  <div class="window">
+    <div class="titlebar">
+      <div class="title">PhotoBatch</div>
+      <div class="hist-bar">
+        <button class="hist-btn" id="undoBtn" type="button" title="Назад (⌘Z)" aria-label="Назад" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+        <button class="hist-btn" id="redoBtn" type="button" title="Вперёд (⇧⌘Z)" aria-label="Вперёд" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      </div>
+      <button class="tb-btn" id="aboutBtn" title="О программе">О программе</button>
+      <button class="tb-btn" id="themeBtn" title="Светлая / тёмная тема">◐ Тема</button>
+      <button class="tb-btn primary" id="exportBtn" disabled>Экспорт</button>
+    </div>
+
+    <div class="body">
+      <aside class="sidebar">
+        <div class="side-head"><b>Фотографии</b><span id="countLabel">0</span></div>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="side-foot">
+          <button class="side-btn" id="addBtn">＋ Добавить фото…</button>
+          <button class="side-btn" id="folderBtn">📁 Папка сохранения…</button>
+          <div class="folder-name" id="folderName">Папка не выбрана</div>
+          <button class="side-btn danger" id="clearBtn">Очистить список</button>
+        </div>
+      </aside>
+
+      <main class="stage" id="stage">
+        <div class="stage-bar">
+          <span id="fileName">Нет файла</span>
+          <span class="spacer"></span>
+          <span class="chip" id="sizeChip">—</span>
+          <span class="chip" id="editChip">без правок</span>
+          <span class="zoom-ctl" id="zoomCtl">
+            <button type="button" id="zoomOut" title="Отдалить">−</button>
+            <span id="zoomChip">100%</span>
+            <button type="button" id="zoomIn" title="Приблизить">+</button>
+          </span>
+        </div>
+        <div class="viewport" id="viewport">
+          <div class="empty" id="empty">
+            <h2>Перетащите фотографии сюда</h2>
+            <p>Или нажмите «Добавить фото». Правки применяются к выбранному снимку, а кнопка «Применить ко всем» переносит их на весь пакет.</p>
+            <button class="tb-btn primary" id="emptyAdd">Выбрать фото…</button>
+          </div>
+          <canvas id="preview" style="display:none"></canvas>
+        </div>
+        <div class="drop-hint">Отпустите, чтобы добавить фото</div>
+      </main>
+
+      <aside class="inspector" id="inspector">
+        <div class="tabs" id="inspTabs">
+          <button type="button" data-t="edit" class="on">Правка</button>
+          <button type="button" data-t="bg">Фон</button>
+        </div>
+        <div id="tabEdit">
+        <div class="sec">
+          <h3>Свет и цвет <button id="resetAdj">Сбросить</button></h3>
+          <div class="row"><label>Яркость</label><input type="range" id="brightness" min="-100" max="100" value="0"><span class="val" id="v-brightness">0</span></div>
+          <div class="row"><label>Контрастность</label><input type="range" id="contrast" min="-100" max="100" value="0"><span class="val" id="v-contrast">0</span></div>
+          <div class="row"><label>Насыщенность</label><input type="range" id="saturation" min="-100" max="100" value="0"><span class="val" id="v-saturation">0</span></div>
+          <div class="row"><label>Теплота</label><input type="range" id="warmth" min="-100" max="100" value="0"><span class="val" id="v-warmth">0</span></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="sec">
+          <h3>Обрезка и выравнивание</h3>
+          <div class="seg" id="aspectSeg">
+            <button data-a="free" class="on">Свободно</button>
+            <button data-a="1:1">1:1</button>
+            <button data-a="4:3">4:3</button>
+            <button data-a="3:2">3:2</button>
+            <button data-a="16:9">16:9</button>
+          </div>
+          <div class="row" style="margin-top:10px"><label>Поворот</label><input type="range" id="angle" min="-45" max="45" step="0.5" value="0"><span class="val" id="v-angle">0°</span></div>
+          <div class="row"><label>Приближение</label><input type="range" id="zoom" min="100" max="300" value="100"><span class="val" id="v-zoom">100%</span></div>
+          <p class="hint">Кадр приближается относительно центра. Колесо мыши над превью тоже меняет приближение.</p>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="sec">
+          <h3>Водяной знак</h3>
+          <input class="wm-text" id="wmText" type="text" placeholder="Текст водяного знака" value="">
+          <div class="wm-img-row">
+            <button class="wm-img-btn" id="wmImgBtn" type="button">🖼 Загрузить PNG…</button>
+            <button class="wm-img-clear" id="wmImgClear" type="button" title="Убрать картинку" style="display:none">✕</button>
+          </div>
+          <div class="wm-img-name" id="wmImgName" style="display:none"></div>
+          <input type="file" id="wmImgInput" accept="image/png,image/*" hidden>
+          <div class="row"><label>Прозрачность</label><input type="range" id="wmOpacity" min="5" max="100" value="70"><span class="val" id="v-wmOpacity">70%</span></div>
+          <div class="row"><label>Размер</label><input type="range" id="wmSize" min="2" max="18" value="6"><span class="val" id="v-wmSize">6%</span></div>
+          <div class="row"><label>Отступ</label><input type="range" id="wmMargin" min="0" max="20" value="4"><span class="val" id="v-wmMargin">4%</span></div>
+          <div class="grid9" id="wmGrid">
+            <button data-x="0" data-y="0"></button><button data-x="0.5" data-y="0"></button><button data-x="1" data-y="0"></button>
+            <button data-x="0" data-y="0.5"></button><button data-x="0.5" data-y="0.5"></button><button data-x="1" data-y="0.5"></button>
+            <button data-x="0" data-y="1"></button><button data-x="0.5" data-y="1"></button><button data-x="1" data-y="1"></button>
+          </div>
+          <p class="hint">Выберите угол или перетащите водяной знак прямо по превью — граница размещения задаётся отступом от края.</p>
+        </div>
+
+        </div>
+
+        <div id="tabBg" style="display:none">
+          <div class="sec">
+            <h3>Удаление фона</h3>
+            <button class="bg-btn primary" id="bgRemove" type="button">Удалить фон</button>
+            <div class="row"><label>Допуск</label><input type="range" id="bgTol" min="5" max="80" value="25"><span class="val" id="v-bgTol">25</span></div>
+            <p class="hint">Фон определяется по цвету от краёв изображения. Увеличьте допуск, если фон удалился не полностью.</p>
+          </div>
+          <div class="divider"></div>
+          <div class="sec">
+            <h3>Замена фона</h3>
+            <div class="seg" id="bgModeSeg">
+              <button type="button" data-m="transparent" class="on">Прозрачный</button>
+              <button type="button" data-m="white">Белый</button>
+              <button type="button" data-m="color">Цвет</button>
+            </div>
+            <div class="color-row" style="margin-top:10px">
+              <input type="color" id="bgColor" value="#3ea6ff">
+              <button class="bg-btn" id="bgPick" type="button">Пипетка</button>
+            </div>
+            <p class="hint">Для прозрачного фона экспорт идёт в PNG. Для белого или цветного — в JPEG.</p>
+          </div>
+          <div class="divider"></div>
+          <div class="sec">
+            <h3>Выравнивание</h3>
+            <button class="bg-btn" id="bgTrim" type="button">Выровнять по краям</button>
+            <button class="bg-btn" id="bgReset" type="button">Вернуть исходник</button>
+            <p class="hint">«Выровнять по краям» обрезает прозрачные поля вокруг объекта.</p>
+          </div>
+        </div>
+
+        <button class="apply-all" id="applyAll">Применить правки ко всем фото</button>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" multiple hidden>
+<div class="modal-backdrop" id="aboutModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">О программе</h2>
+    <div class="modal-row"><span>Версия</span><span>1.4.0</span></div>
+    <div class="modal-row"><span>Год создания</span><span>2026</span></div>
+    <div class="modal-row"><span>Автор</span><span>Александр Церт</span></div>
+    <button class="modal-close" id="aboutClose" type="button">Закрыть</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var state = {
+    photos: [],
+    activeId: null,
+    nextId: 1,
+    dirHandle: null,
+    dirName: ''
+  };
+
+  var els = {
+    thumbs: document.getElementById('thumbs'),
+    countLabel: document.getElementById('countLabel'),
+    fileName: document.getElementById('fileName'),
+    sizeChip: document.getElementById('sizeChip'),
+    editChip: document.getElementById('editChip'),
+    viewport: document.getElementById('viewport'),
+    empty: document.getElementById('empty'),
+    preview: document.getElementById('preview'),
+    stage: document.getElementById('stage'),
+    fileInput: document.getElementById('fileInput'),
+    exportBtn: document.getElementById('exportBtn'),
+    toast: document.getElementById('toast')
+  };
+
+  var sliders = ['brightness','contrast','saturation','warmth','angle','zoom','wmOpacity','wmSize','wmMargin'];
+  var inputs = {};
+  sliders.forEach(function(id){ inputs[id] = document.getElementById(id); });
+  var wmText = document.getElementById('wmText');
+
+  function defaultAdj(){
+    return {
+      brightness:0, contrast:0, saturation:0, warmth:0,
+      angle:0, zoom:100, aspect:'free',
+      wm:{ text:'', image:null, imageName:'', opacity:70, size:6, margin:4, x:1, y:1 },
+      bg:{ removed:false, tolerance:25, mode:'transparent', color:'#3ea6ff' }
+    };
+  }
+
+  function cloneAdj(a){
+    return {
+      brightness:a.brightness, contrast:a.contrast, saturation:a.saturation, warmth:a.warmth,
+      angle:a.angle, zoom:a.zoom, aspect:a.aspect,
+      wm:{ text:a.wm.text, image:a.wm.image, imageName:a.wm.imageName, opacity:a.wm.opacity, size:a.wm.size, margin:a.wm.margin, x:a.wm.x, y:a.wm.y },
+      bg:{ removed:a.bg.removed, tolerance:a.bg.tolerance, mode:a.bg.mode, color:a.bg.color }
+    };
+  }
+
+  function isEdited(a){
+    return a.brightness!==0 || a.contrast!==0 || a.saturation!==0 || a.warmth!==0 ||
+      a.angle!==0 || a.zoom!==100 || a.aspect!=='free' || a.wm.text.trim()!=='' || !!a.wm.image || a.bg.removed;
+  }
+
+  function toast(msg){
+    els.toast.textContent = msg;
+    els.toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function(){ els.toast.classList.remove('show'); }, 2200);
+  }
+
+  /* Global action history: every action on any photo is undoable/redoable */
+  var history = { undo: [], redo: [] };
+  function snapAll(){
+    return {
+      activeId: state.activeId,
+      photos: state.photos.map(function(p){
+        return { p: p, adj: cloneAdj(p.adj), bgMask: p.bgMask, trim: p.trim ? { x: p.trim.x, y: p.trim.y, w: p.trim.w, h: p.trim.h } : null };
+      })
+    };
+  }
+  function pushUndo(){
+    history.undo.push(snapAll());
+    if (history.undo.length > 100) history.undo.shift();
+    history.redo = [];
+    updateHistoryButtons();
+  }
+  function restoreAll(s){
+    state.photos = s.photos.map(function(x){ return x.p; });
+    state.activeId = s.activeId;
+    s.photos.forEach(function(x){
+      x.p.adj = cloneAdj(x.adj);
+      x.p.bgMask = x.bgMask;
+      x.p.trim = x.trim ? { x: x.trim.x, y: x.trim.y, w: x.trim.w, h: x.trim.h } : null;
+      applyBg(x.p);
+    });
+    renderThumbs();
+    syncInspector();
+    renderPreview();
+    updateChrome();
+  }
+  function updateHistoryButtons(){
+    var u = document.getElementById('undoBtn'), r = document.getElementById('redoBtn');
+    if (!u || !r) return;
+    u.disabled = !history.undo.length;
+    r.disabled = !history.redo.length;
+  }
+  function doUndo(){
+    if (!history.undo.length) return;
+    history.redo.push(snapAll());
+    restoreAll(history.undo.pop());
+    updateHistoryButtons();
+  }
+  function doRedo(){
+    if (!history.redo.length) return;
+    history.undo.push(snapAll());
+    restoreAll(history.redo.pop());
+    updateHistoryButtons();
+  }
+
+  function activePhoto(){
+    for (var i=0;i<state.photos.length;i++) if (state.photos[i].id===state.activeId) return state.photos[i];
+    return null;
+  }
+
+  /* ---------- Loading ---------- */
+  function addFiles(fileList){
+    var files = Array.prototype.slice.call(fileList).filter(function(f){ return /^image\//.test(f.type); });
+    if (!files.length){ toast('Выберите файлы изображений'); return; }
+    pushUndo();
+    var loaded = 0;
+    files.forEach(function(file){
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function(){
+        var p = {
+          id: state.nextId++,
+          name: file.name,
+          file: file,
+          url: url,
+          img: img,
+          w: img.naturalWidth,
+          h: img.naturalHeight,
+          src: img,
+          origW: img.naturalWidth,
+          origH: img.naturalHeight,
+          bgMask: null,
+          trim: null,
+          adj: defaultAdj()
+        };
+        state.photos.push(p);
+        if (state.activeId === null) state.activeId = p.id;
+        loaded++;
+        if (loaded === files.length){
+          renderThumbs();
+          syncInspector();
+          renderPreview();
+          updateChrome();
+          toast('Добавлено фото: ' + files.length);
+        }
+      };
+      img.onerror = function(){
+        URL.revokeObjectURL(url);
+        loaded++;
+        if (loaded === files.length){ renderThumbs(); updateChrome(); }
+      };
+      img.src = url;
+    });
+  }
+
+  /* ---------- Rendering ---------- */
+  function aspectValue(a){
+    if (a === 'free') return null;
+    var parts = a.split(':');
+    return parseFloat(parts[0]) / parseFloat(parts[1]);
+  }
+
+  function computeCrop(p){
+    var W = p.w, H = p.h;
+    var target = aspectValue(p.adj.aspect);
+    var cw = W, ch = H;
+    if (target){
+      if (W / H > target){ cw = H * target; ch = H; }
+      else { cw = W; ch = W / target; }
+    }
+    var z = Math.max(1, p.adj.zoom / 100);
+    cw = cw / z; ch = ch / z;
+    return { cw: cw, ch: ch };
+  }
+
+  function drawPhoto(ctx, p, outW, outH){
+    var W = p.w, H = p.h;
+    var crop = computeCrop(p);
+    var cw = crop.cw, ch = crop.ch;
+    var rad = p.adj.angle * Math.PI / 180;
+    var cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+    // scale so rotated image covers the crop rectangle
+    var k = Math.max((cw * cos + ch * sin) / W, (cw * sin + ch * cos) / H);
+    var scaleX = outW / cw, scaleY = outH / ch;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, outW, outH);
+    ctx.clip();
+
+    var b = 1 + p.adj.brightness / 100;
+    var c = 1 + p.adj.contrast / 100;
+    var s = 1 + p.adj.saturation / 100;
+    ctx.filter = 'brightness(' + b.toFixed(3) + ') contrast(' + c.toFixed(3) + ') saturate(' + s.toFixed(3) + ')';
+
+    ctx.translate(outW / 2, outH / 2);
+    ctx.rotate(rad);
+    ctx.scale(k * scaleX, k * scaleY);
+    ctx.drawImage(p.img, -W / 2, -H / 2, W, H);
+    ctx.restore();
+
+    // warmth overlay
+    var w = p.adj.warmth / 100;
+    if (w !== 0){
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.fillStyle = w > 0
+        ? 'rgba(255,150,40,' + (Math.abs(w) * 0.55).toFixed(3) + ')'
+        : 'rgba(60,140,255,' + (Math.abs(w) * 0.55).toFixed(3) + ')';
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.restore();
+    }
+
+    // watermark
+    var wm = p.adj.wm;
+    var margin = outH * (wm.margin / 100);
+    if (wm.image){
+      var ih = Math.max(8, outH * (wm.size / 100));
+      var iw = ih * (wm.image.naturalWidth / wm.image.naturalHeight);
+      var ix = margin + iw / 2 + (outW - iw - margin * 2) * wm.x;
+      var iy = margin + ih / 2 + (outH - ih - margin * 2) * wm.y;
+      ix = Math.min(Math.max(ix, margin + iw / 2), outW - margin - iw / 2);
+      iy = Math.min(Math.max(iy, margin + ih / 2), outH - margin - ih / 2);
+      ctx.save();
+      ctx.globalAlpha = wm.opacity / 100;
+      ctx.drawImage(wm.image, ix - iw / 2, iy - ih / 2, iw, ih);
+      ctx.restore();
+    }
+    if (wm.text.trim() !== ''){
+      var fontSize = Math.max(8, outH * (wm.size / 100));
+      ctx.save();
+      ctx.font = '600 ' + fontSize.toFixed(1) + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      var tw = ctx.measureText(wm.text).width;
+      var th = fontSize;
+      var x = margin + tw / 2 + (outW - tw - margin * 2) * wm.x;
+      var y = margin + th / 2 + (outH - th - margin * 2) * wm.y;
+      // keep inside boundary
+      x = Math.min(Math.max(x, margin + tw / 2), outW - margin - tw / 2);
+      y = Math.min(Math.max(y, margin + th / 2), outH - margin - th / 2);
+      ctx.globalAlpha = wm.opacity / 100;
+      ctx.shadowColor = 'rgba(0,0,0,.45)';
+      ctx.shadowBlur = fontSize * 0.12;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(wm.text, x, y);
+      ctx.restore();
+    }
+  }
+
+  function renderPreview(){
+    var p = activePhoto();
+    if (!p){
+      els.preview.style.display = 'none';
+      els.empty.style.display = 'block';
+      return;
+    }
+    els.empty.style.display = 'none';
+    els.preview.style.display = 'block';
+
+    var crop = computeCrop(p);
+    var maxDim = 1400;
+    var scale = Math.min(1, maxDim / Math.max(crop.cw, crop.ch));
+    var outW = Math.max(1, Math.round(crop.cw * scale));
+    var outH = Math.max(1, Math.round(crop.ch * scale));
+
+    var canvas = els.preview;
+    canvas.classList.toggle('checker', p.adj.bg.removed && p.adj.bg.mode === 'transparent');
+    canvas.width = outW;
+    canvas.height = outH;
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, outW, outH);
+    drawPhoto(ctx, p, outW, outH);
+  }
+
+  function renderThumbs(){
+    els.thumbs.innerHTML = '';
+    state.photos.forEach(function(p){
+      var d = document.createElement('div');
+      d.className = 'thumb' + (p.id === state.activeId ? ' active' : '');
+      d.dataset.id = p.id;
+      var im = document.createElement('img');
+      im.src = p.url;
+      im.alt = p.name;
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      var nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = p.name;
+      var st = document.createElement('div');
+      st.className = 'st' + (isEdited(p.adj) ? ' edited' : '');
+      st.textContent = isEdited(p.adj) ? 'изменено' : (p.w + '×' + p.h);
+      meta.appendChild(nm);
+      meta.appendChild(st);
+      d.appendChild(im);
+      d.appendChild(meta);
+      d.addEventListener('click', function(){
+        state.activeId = p.id;
+        renderThumbs();
+        syncInspector();
+        renderPreview();
+        updateChrome();
+      });
+      els.thumbs.appendChild(d);
+    });
+  }
+
+  function updateChrome(){
+    var p = activePhoto();
+    els.countLabel.textContent = state.photos.length;
+    els.exportBtn.disabled = state.photos.length === 0;
+    if (!p){
+      els.fileName.textContent = 'Нет файла';
+      els.sizeChip.textContent = '—';
+      els.editChip.textContent = 'без правок';
+      els.editChip.classList.remove('on');
+      return;
+    }
+    els.fileName.textContent = p.name;
+    els.sizeChip.textContent = p.w + '×' + p.h;
+    var ed = isEdited(p.adj);
+    els.editChip.textContent = ed ? 'изменено' : 'без правок';
+    els.editChip.classList.toggle('on', ed);
+  }
+
+  function syncInspector(){
+    var p = activePhoto();
+    var a = p ? p.adj : defaultAdj();
+    inputs.brightness.value = a.brightness;
+    inputs.contrast.value = a.contrast;
+    inputs.saturation.value = a.saturation;
+    inputs.warmth.value = a.warmth;
+    inputs.angle.value = a.angle;
+    inputs.zoom.value = a.zoom;
+    inputs.wmOpacity.value = a.wm.opacity;
+    inputs.wmSize.value = a.wm.size;
+    inputs.wmMargin.value = a.wm.margin;
+    wmText.value = a.wm.text;
+    bgTol.value = a.bg.tolerance;
+    document.getElementById('v-bgTol').textContent = a.bg.tolerance;
+    bgColor.value = a.bg.color;
+    document.querySelectorAll('#bgModeSeg button').forEach(function(b){ b.classList.toggle('on', b.dataset.m === a.bg.mode); });
+    var wmImgName = document.getElementById('wmImgName');
+    var wmImgClear = document.getElementById('wmImgClear');
+    if (a.wm.image){
+      wmImgName.textContent = a.wm.imageName || 'watermark.png';
+      wmImgName.style.display = 'block';
+      wmImgClear.style.display = 'block';
+    } else {
+      wmImgName.style.display = 'none';
+      wmImgClear.style.display = 'none';
+    }
+    updateLabels();
+    var segBtns = document.querySelectorAll('#aspectSeg button');
+    segBtns.forEach(function(b){ b.classList.toggle('on', b.dataset.a === a.aspect); });
+    var gridBtns = document.querySelectorAll('#wmGrid button');
+    gridBtns.forEach(function(b){
+      b.classList.toggle('on', parseFloat(b.dataset.x) === a.wm.x && parseFloat(b.dataset.y) === a.wm.y);
+    });
+    updateHistoryButtons();
+  }
+
+  function updateLabels(){
+    document.getElementById('v-brightness').textContent = inputs.brightness.value;
+    document.getElementById('v-contrast').textContent = inputs.contrast.value;
+    document.getElementById('v-saturation').textContent = inputs.saturation.value;
+    document.getElementById('v-warmth').textContent = inputs.warmth.value;
+    document.getElementById('v-angle').textContent = inputs.angle.value + '°';
+    document.getElementById('v-zoom').textContent = inputs.zoom.value + '%';
+    var zc = document.getElementById('zoomChip');
+    if (zc) zc.textContent = inputs.zoom.value + '%';
+    document.getElementById('v-wmOpacity').textContent = inputs.wmOpacity.value + '%';
+    document.getElementById('v-wmSize').textContent = inputs.wmSize.value + '%';
+    document.getElementById('v-wmMargin').textContent = inputs.wmMargin.value + '%';
+  }
+
+  function onSliderChange(){
+    var p = activePhoto();
+    if (!p) return;
+    if (!p._sliderDirty){ pushUndo(p); p._sliderDirty = true; }
+    p.adj.brightness = parseInt(inputs.brightness.value, 10);
+    p.adj.contrast = parseInt(inputs.contrast.value, 10);
+    p.adj.saturation = parseInt(inputs.saturation.value, 10);
+    p.adj.warmth = parseInt(inputs.warmth.value, 10);
+    p.adj.angle = parseFloat(inputs.angle.value);
+    p.adj.zoom = parseInt(inputs.zoom.value, 10);
+    p.adj.wm.opacity = parseInt(inputs.wmOpacity.value, 10);
+    p.adj.wm.size = parseInt(inputs.wmSize.value, 10);
+    p.adj.wm.margin = parseInt(inputs.wmMargin.value, 10);
+    updateLabels();
+    renderPreview();
+    renderThumbs();
+    updateChrome();
+  }
+
+  sliders.forEach(function(id){
+    inputs[id].addEventListener('input', onSliderChange);
+    inputs[id].addEventListener('change', function(){ var p = activePhoto(); if (p) p._sliderDirty = false; });
+  });
+
+  function setZoom(v, noUndo){
+    var p = activePhoto();
+    if (!p) return;
+    v = Math.min(300, Math.max(100, Math.round(v)));
+    if (v === p.adj.zoom) return;
+    if (!noUndo) pushUndo(p);
+    p.adj.zoom = v;
+    inputs.zoom.value = v;
+    updateLabels();
+    renderPreview();
+    renderThumbs();
+    updateChrome();
+  }
+  document.getElementById('zoomIn').addEventListener('click', function(){ setZoom((activePhoto() ? activePhoto().adj.zoom : 100) + 10); });
+  document.getElementById('zoomOut').addEventListener('click', function(){ setZoom((activePhoto() ? activePhoto().adj.zoom : 100) - 10); });
+  var wheelDirty = false, wheelTimer = null;
+  els.viewport.addEventListener('wheel', function(e){
+    var p = activePhoto();
+    if (!p) return;
+    e.preventDefault();
+    if (!wheelDirty){ pushUndo(p); wheelDirty = true; }
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(function(){ wheelDirty = false; }, 400);
+    setZoom(p.adj.zoom + (e.deltaY < 0 ? 5 : -5), true);
+  }, { passive: false });
+
+  wmText.addEventListener('input', function(){
+    var p = activePhoto();
+    if (!p) return;
+    if (!p._wmDirty){ pushUndo(p); p._wmDirty = true; }
+    p.adj.wm.text = wmText.value;
+    renderPreview();
+    renderThumbs();
+    updateChrome();
+  });
+
+  wmText.addEventListener('change', function(){ var p = activePhoto(); if (p) p._wmDirty = false; });
+  var wmImgInput = document.getElementById('wmImgInput');
+  document.getElementById('wmImgBtn').addEventListener('click', function(){ wmImgInput.click(); });
+  wmImgInput.addEventListener('change', function(e){
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    var p = activePhoto();
+    if (!p){ toast('Сначала выберите фото'); return; }
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function(){
+      pushUndo(p);
+      p.adj.wm.image = img;
+      p.adj.wm.imageName = file.name;
+      syncInspector();
+      renderPreview();
+      renderThumbs();
+      updateChrome();
+      toast('Водяной знак загружен: ' + file.name);
+    };
+    img.onerror = function(){
+      URL.revokeObjectURL(url);
+      toast('Не удалось загрузить картинку');
+    };
+    img.src = url;
+  });
+  document.getElementById('wmImgClear').addEventListener('click', function(){
+    var p = activePhoto();
+    if (!p) return;
+    pushUndo(p);
+    p.adj.wm.image = null;
+    p.adj.wm.imageName = '';
+    syncInspector();
+    renderPreview();
+    renderThumbs();
+    updateChrome();
+  });
+
+  document.querySelectorAll('#aspectSeg button').forEach(function(b){
+    b.addEventListener('click', function(){
+      var p = activePhoto();
+      if (!p) return;
+      pushUndo(p);
+      p.adj.aspect = b.dataset.a;
+      document.querySelectorAll('#aspectSeg button').forEach(function(x){ x.classList.toggle('on', x === b); });
+      renderPreview();
+      renderThumbs();
+      updateChrome();
+    });
+  });
+
+  document.querySelectorAll('#wmGrid button').forEach(function(b){
+    b.addEventListener('click', function(){
+      var p = activePhoto();
+      if (!p) return;
+      pushUndo(p);
+      p.adj.wm.x = parseFloat(b.dataset.x);
+      p.adj.wm.y = parseFloat(b.dataset.y);
+      document.querySelectorAll('#wmGrid button').forEach(function(x){ x.classList.toggle('on', x === b); });
+      renderPreview();
+      renderThumbs();
+      updateChrome();
+    });
+  });
+
+  document.getElementById('resetAdj').addEventListener('click', function(){
+    var p = activePhoto();
+    if (!p) return;
+    pushUndo(p);
+    p.adj = defaultAdj();
+    p.bgMask = null;
+    p.trim = null;
+    applyBg(p);
+    syncInspector();
+    renderPreview();
+    renderThumbs();
+    updateChrome();
+  });
+
+  document.getElementById('applyAll').addEventListener('click', function(){
+    var p = activePhoto();
+    if (!p){ toast('Сначала выберите фото'); return; }
+    pushUndo();
+    state.photos.forEach(function(x){
+      if (x.id !== p.id){
+        x.adj = cloneAdj(p.adj);
+        x.bgMask = p.bgMask;
+        x.trim = p.trim ? { x: p.trim.x, y: p.trim.y, w: p.trim.w, h: p.trim.h } : null;
+        applyBg(x);
+      }
+    });
+    renderThumbs();
+    updateChrome();
+    toast('Правки применены ко всем фото (' + state.photos.length + ')');
+  });
+
+  /* ---------- Watermark drag on preview ---------- */
+  var drag = null;
+  els.preview.addEventListener('pointerdown', function(e){
+    var p = activePhoto();
+    if (!p) return;
+    if (bgPicking){
+      bgPicking = false;
+      var r0 = els.preview.getBoundingClientRect();
+      var fx = Math.min(0.999, Math.max(0, (e.clientX - r0.left) / r0.width));
+      var fy = Math.min(0.999, Math.max(0, (e.clientY - r0.top) / r0.height));
+      var sc = document.createElement('canvas');
+      sc.width = p.w; sc.height = p.h;
+      var sctx = sc.getContext('2d');
+      sctx.drawImage(p.img, 0, 0, p.w, p.h);
+      var px = sctx.getImageData(Math.floor(fx * p.w), Math.floor(fy * p.h), 1, 1).data;
+      var hex = '#' + [px[0], px[1], px[2]].map(function(v){ return ('0' + v.toString(16)).slice(-2); }).join('');
+      bgColor.value = hex;
+      p.adj.bg.color = hex;
+      p.adj.bg.mode = 'color';
+      document.querySelectorAll('#bgModeSeg button').forEach(function(x){ x.classList.toggle('on', x.dataset.m === 'color'); });
+      if (p.adj.bg.removed){ applyBg(p); refreshBg(p); }
+      toast('Цвет взят: ' + hex);
+      return;
+    }
+    if (p.adj.wm.text.trim() === '' && !p.adj.wm.image) return;
+    var rect = els.preview.getBoundingClientRect();
+    var px = (e.clientX - rect.left) / rect.width;
+    var py = (e.clientY - rect.top) / rect.height;
+    pushUndo(p);
+    drag = { p: p, rect: rect };
+    els.preview.classList.add('dragging');
+    els.preview.setPointerCapture(e.pointerId);
+    moveWatermark(px, py);
+  });
+  els.preview.addEventListener('pointermove', function(e){
+    if (!drag) return;
+    var rect = drag.rect;
+    var px = (e.clientX - rect.left) / rect.width;
+    var py = (e.clientY - rect.top) / rect.height;
+    moveWatermark(px, py);
+  });
+  function endDrag(){
+    if (!drag) return;
+    drag = null;
+    els.preview.classList.remove('dragging');
+  }
+  els.preview.addEventListener('pointerup', endDrag);
+  els.preview.addEventListener('pointercancel', endDrag);
+
+  function moveWatermark(px, py){
+    var p = drag.p;
+    var wm = p.adj.wm;
+    var margin = wm.margin / 100;
+    var nx = (px - margin) / Math.max(0.001, 1 - margin * 2);
+    var ny = (py - margin) / Math.max(0.001, 1 - margin * 2);
+    wm.x = Math.min(1, Math.max(0, nx));
+    wm.y = Math.min(1, Math.max(0, ny));
+    document.querySelectorAll('#wmGrid button').forEach(function(b){
+      b.classList.toggle('on', Math.abs(parseFloat(b.dataset.x) - wm.x) < 0.01 && Math.abs(parseFloat(b.dataset.y) - wm.y) < 0.01);
+    });
+    renderPreview();
+    renderThumbs();
+    updateChrome();
+  }
+
+  /* ---------- Background removal ---------- */
+  function trimRect(p){
+    return p.trim || { x: 0, y: 0, w: p.origW, h: p.origH };
+  }
+
+  function computeBgMask(p, tol){
+    var tr = trimRect(p);
+    var W = tr.w, H = tr.h;
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(p.src, tr.x, tr.y, W, H, 0, 0, W, H);
+    var data = ctx.getImageData(0, 0, W, H).data;
+    var sr = 0, sg = 0, sb = 0, n = 0;
+    function add(i){ sr += data[i]; sg += data[i+1]; sb += data[i+2]; n++; }
+    for (var x = 0; x < W; x++){ add(x * 4); add(((H - 1) * W + x) * 4); }
+    for (var y = 0; y < H; y++){ add((y * W) * 4); add((y * W + W - 1) * 4); }
+    var ar = sr / n, ag = sg / n, ab = sb / n;
+    var lim = (tol / 100) * 255;
+    var thr = lim * lim * 3;
+    var mask = new Uint8Array(W * H);
+    var stack = new Int32Array(W * H);
+    var sp = 0;
+    function close(i){
+      var dr = data[i] - ar, dg = data[i+1] - ag, db = data[i+2] - ab;
+      return dr * dr + dg * dg + db * db <= thr;
+    }
+    function push(idx){ if (!mask[idx] && close(idx * 4)){ mask[idx] = 1; stack[sp++] = idx; } }
+    for (var x2 = 0; x2 < W; x2++){ push(x2); push((H - 1) * W + x2); }
+    for (var y2 = 0; y2 < H; y2++){ push(y2 * W); push(y2 * W + W - 1); }
+    while (sp > 0){
+      var idx = stack[--sp];
+      var px = idx % W, py = (idx - px) / W;
+      if (px > 0) push(idx - 1);
+      if (px < W - 1) push(idx + 1);
+      if (py > 0) push(idx - W);
+      if (py < H - 1) push(idx + W);
+    }
+    return { mask: mask, W: W, H: H };
+  }
+
+  function hexToRgb(hex){
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return { r: 255, g: 255, b: 255 };
+    var v = parseInt(m[1], 16);
+    return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+  }
+
+  function applyBg(p){
+    var bg = p.adj.bg;
+    var tr = trimRect(p);
+    if (!bg.removed || !p.bgMask){
+      p.img = p.src;
+      p.w = tr.w;
+      p.h = tr.h;
+      return;
+    }
+    var W = tr.w, H = tr.h;
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var ctx = c.getContext('2d');
+    ctx.drawImage(p.src, tr.x, tr.y, W, H, 0, 0, W, H);
+    var imgData = ctx.getImageData(0, 0, W, H);
+    var d = imgData.data;
+    var mask = p.bgMask;
+    var col = bg.mode === 'white' ? { r: 255, g: 255, b: 255 } : hexToRgb(bg.color);
+    for (var i = 0; i < mask.length; i++){
+      if (!mask[i]) continue;
+      var o = i * 4;
+      if (bg.mode === 'transparent'){
+        d[o+3] = 0;
+      } else {
+        d[o] = col.r; d[o+1] = col.g; d[o+2] = col.b; d[o+3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    p.img = c;
+    p.w = W;
+    p.h = H;
+  }
+
+  function trimToContent(p){
+    if (!p.adj.bg.removed || !p.bgMask) return false;
+    var tr = trimRect(p);
+    var W = tr.w, H = tr.h, mask = p.bgMask;
+    var minX = W, minY = H, maxX = -1, maxY = -1;
+    for (var y = 0; y < H; y++){
+      for (var x = 0; x < W; x++){
+        if (!mask[y * W + x]){
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return false;
+    var cw = maxX - minX + 1, ch = maxY - minY + 1;
+    if (cw === W && ch === H) return false;
+    var nm = new Uint8Array(cw * ch);
+    for (var yy = 0; yy < ch; yy++){
+      for (var xx = 0; xx < cw; xx++){
+        nm[yy * cw + xx] = mask[(yy + minY) * W + (xx + minX)];
+      }
+    }
+    p.trim = { x: tr.x + minX, y: tr.y + minY, w: cw, h: ch };
+    p.bgMask = nm;
+    applyBg(p);
+    return true;
+  }
+
+  function runBgRemoval(p){
+    p.bgMask = computeBgMask(p, p.adj.bg.tolerance).mask;
+    p.adj.bg.removed = true;
+    applyBg(p);
+  }
+
+  function refreshBg(p){
+    if (p.adj.bg.removed && p.bgMask) applyBg(p);
+    renderPreview();
+    renderThumbs();
+    updateChrome();
+  }
+
+  var bgTol = document.getElementById('bgTol');
+  var bgColor = document.getElementById('bgColor');
+  var bgPicking = false;
+
+  document.getElementById('bgRemove').addEventListener('click', function(){
+    var p = activePhoto();
+    if (!p){ toast('Сначала выберите фото'); return; }
+    pushUndo(p);
+    p.adj.bg.tolerance = parseInt(bgTol.value, 10);
+    runBgRemoval(p);
+    refreshBg(p);
+    toast('Фон удалён');
+  });
+  bgTol.addEventListener('input', function(){
+    document.getElementById('v-bgTol').textContent = bgTol.value;
+    var p = activePhoto();
+    if (!p) return;
+    if (!p._tolDirty){ pushUndo(p); p._tolDirty = true; }
+    p.adj.bg.tolerance = parseInt(bgTol.value, 10);
+    if (p.adj.bg.removed){ runBgRemoval(p); refreshBg(p); }
+  });
+  bgTol.addEventListener('change', function(){ var p = activePhoto(); if (p) p._tolDirty = false; });
+  document.querySelectorAll('#bgModeSeg button').forEach(function(b){
+    b.addEventListener('click', function(){
+      var p = activePhoto();
+      if (!p) return;
+      pushUndo(p);
+      p.adj.bg.mode = b.dataset.m;
+      document.querySelectorAll('#bgModeSeg button').forEach(function(x){ x.classList.toggle('on', x === b); });
+      if (p.adj.bg.removed){ applyBg(p); refreshBg(p); }
+    });
+  });
+  bgColor.addEventListener('input', function(){
+    var p = activePhoto();
+    if (!p) return;
+    if (!p._colDirty){ pushUndo(p); p._colDirty = true; }
+    p.adj.bg.color = bgColor.value;
+    if (p.adj.bg.removed && p.adj.bg.mode === 'color'){ applyBg(p); refreshBg(p); }
+  });
+  bgColor.addEventListener('change', function(){ var p = activePhoto(); if (p) p._colDirty = false; });
+  document.getElementById('bgPick').addEventListener('click', async function(){
+    var p = activePhoto();
+    if (!p){ toast('Сначала выберите фото'); return; }
+    if (window.EyeDropper){
+      try {
+        var res = await new window.EyeDropper().open();
+        pushUndo(p);
+        bgColor.value = res.sRGBHex;
+        p.adj.bg.color = res.sRGBHex;
+        p.adj.bg.mode = 'color';
+        document.querySelectorAll('#bgModeSeg button').forEach(function(x){ x.classList.toggle('on', x.dataset.m === 'color'); });
+        if (p.adj.bg.removed){ applyBg(p); refreshBg(p); }
+      } catch (err){ /* cancelled */ }
+    } else {
+      bgPicking = true;
+      toast('Кликните по фото, чтобы взять цвет');
+    }
+  });
+  document.getElementById('bgTrim').addEventListener('click', function(){
+    var p = activePhoto();
+    if (!p){ toast('Сначала выберите фото'); return; }
+    if (!p.adj.bg.removed){ toast('Сначала удалите фон'); return; }
+    pushUndo(p);
+    if (trimToContent(p)){ refreshBg(p); toast('Изображение выровнено по краям'); }
+    else { history.undo.pop(); updateHistoryButtons(); toast('Прозрачных полей нет'); }
+  });
+  document.getElementById('bgReset').addEventListener('click', function(){
+    var p = activePhoto();
+    if (!p) return;
+    pushUndo(p);
+    p.adj.bg.removed = false;
+    p.bgMask = null;
+    p.trim = null;
+    applyBg(p);
+    refreshBg(p);
+    toast('Исходник восстановлен');
+  });
+
+  document.querySelectorAll('#inspTabs button').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('#inspTabs button').forEach(function(x){ x.classList.toggle('on', x === b); });
+      document.getElementById('tabEdit').style.display = b.dataset.t === 'edit' ? 'block' : 'none';
+      document.getElementById('tabBg').style.display = b.dataset.t === 'bg' ? 'block' : 'none';
+    });
+  });
+
+  /* ---------- Export ---------- */
+  function renderFull(p){
+    var crop = computeCrop(p);
+    var outW = Math.max(1, Math.round(crop.cw));
+    var outH = Math.max(1, Math.round(crop.ch));
+    var c = document.createElement('canvas');
+    c.width = outW;
+    c.height = outH;
+    var ctx = c.getContext('2d');
+    drawPhoto(ctx, p, outW, outH);
+    return c;
+  }
+
+  function canvasToBlob(canvas, type, quality){
+    return new Promise(function(resolve){
+      canvas.toBlob(function(b){ resolve(b); }, type, quality);
+    });
+  }
+
+  function outName(name, ext){
+    var dot = name.lastIndexOf('.');
+    var base = dot > 0 ? name.slice(0, dot) : name;
+    return base + '_edited.' + (ext || 'jpg');
+  }
+
+  function downloadBlob(blob, filename){
+    var a = document.createElement('a');
+    var url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){
+      URL.revokeObjectURL(url);
+      a.remove();
+    }, 1500);
+  }
+
+  els.exportBtn.addEventListener('click', async function(){
+    if (!state.photos.length) return;
+    els.exportBtn.disabled = true;
+    var oldText = els.exportBtn.textContent;
+    els.exportBtn.textContent = 'Сохранение…';
+    try {
+      var native = window.photoBatchNative;
+      if (native && native.isNative && !state.dirPath){
+        var picked = await native.chooseFolder();
+        if (!picked){
+          els.exportBtn.disabled = false;
+          els.exportBtn.textContent = oldText;
+          return;
+        }
+        state.dirPath = picked;
+        state.dirName = picked.split(/[\\/]/).filter(Boolean).pop() || picked;
+        updateFolderLabel();
+      }
+      var dirHandle = state.dirHandle;
+      if (!dirHandle && !(native && native.isNative) && window.showDirectoryPicker){
+        try {
+          dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+          state.dirHandle = dirHandle;
+          state.dirName = dirHandle.name || 'выбрана';
+          updateFolderLabel();
+        } catch (err){
+          if (err && err.name === 'AbortError'){
+            els.exportBtn.disabled = false;
+            els.exportBtn.textContent = oldText;
+            return;
+          }
+          dirHandle = null;
+        }
+      }
+      var saved = 0;
+      for (var i = 0; i < state.photos.length; i++){
+        var p = state.photos[i];
+        var canvas = renderFull(p);
+        var transparent = p.adj.bg.removed && p.adj.bg.mode === 'transparent';
+        var blob = transparent
+          ? await canvasToBlob(canvas, 'image/png')
+          : await canvasToBlob(canvas, 'image/jpeg', 0.92);
+        if (!blob) continue;
+        var fname = outName(p.name, transparent ? 'png' : 'jpg');
+        if (native && native.isNative && state.dirPath){
+          var ab = await blob.arrayBuffer();
+          var res = await native.saveFile(state.dirPath, fname, ab);
+          if (!res || !res.ok) throw new Error((res && res.error) || 'Не удалось сохранить файл');
+        } else if (dirHandle){
+          var fh = await dirHandle.getFileHandle(fname, { create: true });
+          var w = await fh.createWritable();
+          await w.write(blob);
+          await w.close();
+        } else {
+          downloadBlob(blob, fname);
+          await new Promise(function(r){ setTimeout(r, 250); });
+        }
+        saved++;
+      }
+      toast('Сохранено файлов: ' + saved);
+    } catch (err){
+      toast('Ошибка сохранения: ' + (err && err.message ? err.message : 'неизвестно'));
+    } finally {
+      els.exportBtn.disabled = false;
+      els.exportBtn.textContent = oldText;
+    }
+  });
+
+  /* ---------- UI wiring ---------- */
+  function updateFolderLabel(){
+    var el = document.getElementById('folderName');
+    if (!el) return;
+    el.textContent = state.dirName ? ('Папка: ' + state.dirName) : 'Папка не выбрана';
+    el.title = state.dirName || '';
+  }
+  document.getElementById('folderBtn').addEventListener('click', async function(){
+    var native = window.photoBatchNative;
+    if (native && native.isNative){
+      try {
+        var picked = await native.chooseFolder();
+        if (!picked) return;
+        state.dirPath = picked;
+        state.dirName = picked.split(/[\\/]/).filter(Boolean).pop() || picked;
+        updateFolderLabel();
+        toast('Папка сохранения: ' + state.dirName);
+      } catch (err){
+        toast('Не удалось выбрать папку');
+      }
+      return;
+    }
+    if (!window.showDirectoryPicker){
+      toast('Браузер не поддерживает выбор папки — файлы скачаются по очереди');
+      return;
+    }
+    try {
+      var h = await window.showDirectoryPicker({ mode: 'readwrite' });
+      state.dirHandle = h;
+      state.dirName = h.name || 'выбрана';
+      updateFolderLabel();
+      toast('Папка сохранения: ' + state.dirName);
+    } catch (err){
+      if (!err || err.name !== 'AbortError') toast('Не удалось выбрать папку');
+    }
+  });
+  document.getElementById('addBtn').addEventListener('click', function(){ els.fileInput.click(); });
+  document.getElementById('emptyAdd').addEventListener('click', function(){ els.fileInput.click(); });
+  els.fileInput.addEventListener('change', function(e){
+    addFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    if (!state.photos.length) return;
+    pushUndo();
+    state.photos = [];
+    state.activeId = null;
+    renderThumbs();
+    syncInspector();
+    renderPreview();
+    updateChrome();
+    toast('Список очищен');
+  });
+
+  document.getElementById('themeBtn').addEventListener('click', function(){
+    document.body.classList.toggle('light');
+  });
+
+  // drag & drop
+  ['dragenter','dragover'].forEach(function(ev){
+    els.stage.addEventListener(ev, function(e){
+      e.preventDefault();
+      els.stage.classList.add('dragover');
+    });
+  });
+  ['dragleave','drop'].forEach(function(ev){
+    els.stage.addEventListener(ev, function(e){
+      e.preventDefault();
+      els.stage.classList.remove('dragover');
+    });
+  });
+  els.stage.addEventListener('drop', function(e){
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length){
+      addFiles(e.dataTransfer.files);
+    }
+  });
+
+  // keyboard: arrows switch photos
+  document.addEventListener('keydown', function(e){
+    if (!state.photos.length) return;
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      var idx = state.photos.findIndex(function(p){ return p.id === state.activeId; });
+      if (idx < 0) return;
+      idx = e.key === 'ArrowDown' ? Math.min(state.photos.length - 1, idx + 1) : Math.max(0, idx - 1);
+      state.activeId = state.photos[idx].id;
+      renderThumbs();
+      syncInspector();
+      renderPreview();
+      updateChrome();
+      e.preventDefault();
+    }
+  });
+
+  document.getElementById('undoBtn').addEventListener('click', doUndo);
+  document.getElementById('redoBtn').addEventListener('click', doRedo);
+  document.addEventListener('keydown', function(e){
+    if (!(e.metaKey || e.ctrlKey)) return;
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key.toLowerCase() === 'z'){
+      e.preventDefault();
+      if (e.shiftKey) doRedo(); else doUndo();
+    } else if (e.key.toLowerCase() === 'y'){
+      e.preventDefault();
+      doRedo();
+    }
+  });
+
+  // about modal
+  var aboutModal = document.getElementById('aboutModal');
+  document.getElementById('aboutBtn').addEventListener('click', function(){ aboutModal.classList.add('show'); });
+  document.getElementById('aboutClose').addEventListener('click', function(){ aboutModal.classList.remove('show'); });
+  aboutModal.addEventListener('click', function(e){ if (e.target === aboutModal) aboutModal.classList.remove('show'); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') aboutModal.classList.remove('show'); });
+
+  // init
+  syncInspector();
+  renderPreview();
+  updateChrome();
+  updateHistoryButtons();
+})();
+</script>
+</body>
+</html>

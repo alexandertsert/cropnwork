@@ -1,0 +1,6 @@
+{
+  "appId": "com.alexandertsert.macpictures",
+  "appName": "MacPictures",
+  "webDir": "src/renderer",
+  "bundledWebRuntime": false
+}

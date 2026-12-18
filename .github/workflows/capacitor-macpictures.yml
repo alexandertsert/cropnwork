@@ -1,0 +1,32 @@
+name: Capacitor MacPictures Package
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'macos-macpictures-*/**'
+
+jobs:
+  prepare-and-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Locate latest folder
+        id: folder
+        run: |
+          DIR=$(ls -d macos-macpictures-* | sort | tail -n 1)
+          echo "dir=$DIR" >> $GITHUB_OUTPUT
+      - name: Validate Capacitor config & webDir
+        run: |
+          DIR="${{ steps.folder.outputs.dir }}"
+          test -f "$DIR/capacitor.config.json"
+          test -f "$DIR/src/renderer/index.html"
+          npx --yes @capacitor/cli --version
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macpictures-capacitor-bundle
+          path: ${{ steps.folder.outputs.dir }}/
